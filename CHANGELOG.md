@@ -13,5 +13,6 @@ First version, extracted from the Bobine app.
   chapters from another playlist without uploading.
 - Card details: genres (`metadata.genres`), copyright, online-only playback.
 - Track end commands (`events.onEnd`: stop, repeat).
+- Public initializers for `FamilyCard` and `Player`, to rebuild them from a local cache.
 - `yoto` CLI: login, playlists, show, create, add, rename, delete, backup, players, status, play,
   pause, resume, stop, volume.

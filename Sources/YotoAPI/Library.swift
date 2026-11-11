@@ -65,6 +65,13 @@ public struct FamilyCard: Sendable, Identifiable, Hashable {
 
     public var id: String { cardId }
 
+    public init(cardId: String, title: String, coverURL: URL? = nil, source: Source = .other) {
+        self.cardId = cardId
+        self.title = title
+        self.coverURL = coverURL
+        self.source = source
+    }
+
     init?(json: [String: JSONValue]) {
         guard let cardId = json["cardId"]?.stringValue else { return nil }
         self.cardId = cardId

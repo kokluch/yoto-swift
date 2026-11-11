@@ -11,6 +11,14 @@ public struct Player: Sendable, Identifiable, Hashable {
 
     public var id: String { deviceId }
 
+    public init(deviceId: String, name: String, isOnline: Bool = false, family: String? = nil, generation: String? = nil) {
+        self.deviceId = deviceId
+        self.name = name
+        self.isOnline = isOnline
+        self.family = family
+        self.generation = generation
+    }
+
     init?(json: [String: JSONValue]) {
         guard let deviceId = json["deviceId"]?.stringValue else { return nil }
         self.deviceId = deviceId
