@@ -136,20 +136,27 @@ public struct YotoClient: Sendable {
     /// Uploads an image as a custom icon; Yoto converts it to 16×16.
     /// The returned icon has no URL when Yoto already had this exact image.
     public func uploadIcon(_ image: Data, fileName: String, contentType: String) async throws -> DisplayIcon {
-        let boundary = "yoto-swift-\(UUID().uuidString)"
-        var form = Data()
-        form.append(Data("--\(boundary)\r\n".utf8))
-        form.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n".utf8))
-        form.append(Data("Content-Type: \(contentType)\r\n\r\n".utf8))
-        form.append(image)
-        form.append(Data("\r\n--\(boundary)--\r\n".utf8))
-
-        let data = try await send(
-            path: "media/displayIcons/user/me/upload",
-            method: "POST",
-            query: [URLQueryItem(name: "autoConvert", value: "true")],
-            body: .raw(form, contentType: "multipart/form-data; boundary=\(boundary)")
-        )
+        let path = "media/displayIcons/user/me/upload"
+        // Yoto infers the extension from the content type.
+        let query = [
+            URLQueryItem(name: "autoConvert", value: "true"),
+            URLQueryItem(name: "filename", value: (fileName as NSString).deletingPathExtension),
+        ]
+        let data: Data
+        do {
+            // The raw image, as in Yoto's complete example (and as covers are sent).
+            data = try await send(path: path, method: "POST", query: query, body: .raw(image, contentType: contentType))
+        } catch YotoAPIError.http(let status, _) where status == 400 || status == 415 {
+            // The other form Yoto's guide shows: a multipart form with a "file" field.
+            let boundary = "yoto-swift-\(UUID().uuidString)"
+            var form = Data()
+            form.append(Data("--\(boundary)\r\n".utf8))
+            form.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n".utf8))
+            form.append(Data("Content-Type: \(contentType)\r\n\r\n".utf8))
+            form.append(image)
+            form.append(Data("\r\n--\(boundary)--\r\n".utf8))
+            data = try await send(path: path, method: "POST", query: query, body: .raw(form, contentType: "multipart/form-data; boundary=\(boundary)"))
+        }
         return try JSONDecoder().decode(UploadedIconResponse.self, from: data).displayIcon
     }
 
