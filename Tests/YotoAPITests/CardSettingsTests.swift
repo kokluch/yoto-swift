@@ -80,3 +80,25 @@ struct CardSettingsTests {
         #expect(card.json.value(at: ["metadata", "cover"]) != nil)
     }
 }
+
+struct CardDetailsTests {
+    @Test func editsGenresCopyrightAndOnlineOnly() throws {
+        var card = try CardFixtures.card()
+        #expect(card.genres.isEmpty)
+        #expect(!card.isOnlineOnly)
+
+        card.genres = ["Conte", " ", " Musique "]
+        card.copyright = "© Les Éditions"
+        card.isOnlineOnly = true
+
+        #expect(card.genres == ["Conte", "Musique"])
+        #expect(card.json.value(at: ["metadata", "genre"]) == .array([.string("Conte"), .string("Musique")]))
+        #expect(card.copyright == "© Les Éditions")
+        #expect(card.json.value(at: ["content", "config", "onlineOnly"]) == .bool(true))
+
+        card.genres = []
+        card.copyright = ""
+        #expect(card.json.value(at: ["metadata", "genre"]) == nil)
+        #expect(card.json.value(at: ["metadata", "copyright"]) == nil)
+    }
+}

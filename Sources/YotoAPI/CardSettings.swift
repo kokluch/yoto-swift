@@ -95,6 +95,26 @@ extension Card {
         set { setMetadataValue(newValue.isEmpty ? nil : .string(newValue), forKey: "readBy") }
     }
 
+    /// Genres (`metadata.genre`, a list of free-form names).
+    public var genres: [String] {
+        get { base.value(at: ["metadata", "genre"])?.arrayValue?.compactMap(\.stringValue) ?? [] }
+        set {
+            let cleaned = newValue.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            setMetadataValue(cleaned.isEmpty ? nil : .array(cleaned.map(JSONValue.string)), forKey: "genre")
+        }
+    }
+
+    public var copyright: String {
+        get { metadataString("copyright") ?? "" }
+        set { setMetadataValue(newValue.isEmpty ? nil : .string(newValue), forKey: "copyright") }
+    }
+
+    /// Plays only with an internet connection (`content.config.onlineOnly`), e.g. for streams.
+    public var isOnlineOnly: Bool {
+        get { base.value(at: ["content", "config", "onlineOnly"]) == .bool(true) }
+        set { setContentValue(.bool(newValue), at: ["config", "onlineOnly"]) }
+    }
+
     // MARK: Helpers
 
     /// Shuffle every chapter, keeping them all.
