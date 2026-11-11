@@ -13,6 +13,15 @@ public struct DisplayIcon: Decodable, Sendable, Identifiable, Hashable {
     /// Value stored in `display.icon16x16`.
     public var reference: String { "yoto:#\(mediaId)" }
 
+    /// "MYO Default Icon", which Yoto puts on tracks uploaded without one: not a real icon.
+    public static let myoDefaultMediaID = "aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q"
+
+    /// True for an empty reference or Yoto's default icon.
+    public static func isPlaceholder(_ reference: String?) -> Bool {
+        guard let reference, !reference.isEmpty else { return true }
+        return reference == "yoto:#\(myoDefaultMediaID)"
+    }
+
     public init(mediaId: String, title: String? = nil, tags: [String] = [], url: URL? = nil, isPublic: Bool = true) {
         self.mediaId = mediaId
         self.title = title

@@ -30,6 +30,11 @@ public struct Chapter: Sendable, Hashable, Identifiable {
 
     public var displayIconURL: URL? { iconURL ?? tracks.first?.iconURL }
 
+    /// The chapter and every track have a real icon (not none, not Yoto's default).
+    public var hasIcon: Bool {
+        !DisplayIcon.isPlaceholder(iconReference) && !tracks.contains { DisplayIcon.isPlaceholder($0.iconReference) }
+    }
+
     /// Signed audio URL of the main (longest) track, or the stream URL itself for stream tracks.
     public var previewURL: URL? {
         guard let track = tracks.max(by: { $0.duration < $1.duration }) ?? tracks.first else { return nil }
