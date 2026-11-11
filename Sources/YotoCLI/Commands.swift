@@ -56,7 +56,7 @@ struct Commands {
         try await session.requireSession()
         let card = try await client.card(id: try arguments.positional(0, "card-id"), includeMedia: false)
         if wantsJSON {
-            let data = try JSONEncoder.pretty.encode(JSONValue.object(card.json))
+            let data = try JSONEncoder.pretty.encode(card)
             print(String(decoding: data, as: UTF8.self))
             return
         }

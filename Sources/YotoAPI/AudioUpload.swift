@@ -30,23 +30,50 @@ public struct TranscodedAudio: Sendable, Equatable {
     /// Value for a track's `trackUrl`.
     public var trackURL: String { "yoto:#\(sha256)" }
 
-    /// Reads `{ "transcode": { "transcodedSha256", "transcodedInfo": {…} } }`; nil while still transcoding.
-    init?(transcodedResponse json: [String: JSONValue]) {
-        guard let transcode = json["transcode"]?.objectValue,
-              let sha = transcode["transcodedSha256"]?.stringValue, !sha.isEmpty else { return nil }
-        let info = transcode["transcodedInfo"]?.objectValue ?? [:]
-        let channels: String? = switch info["channels"] {
-        case .string(let value): value
-        case .number(let value): value >= 2 ? "stereo" : "mono"
-        default: nil
+}
+
+/// `{ "transcode": { "transcodedSha256", "transcodedInfo": {…} } }`; no audio while still transcoding.
+struct TranscodeResponse: Decodable {
+    struct Transcode: Decodable {
+        let transcodedSha256: String?
+        let transcodedInfo: Info?
+    }
+
+    /// Read field by field: an unexpected value leaves that detail out, not the whole answer.
+    struct Info: Decodable {
+        private enum CodingKeys: String, CodingKey { case duration, fileSize, channels, format, metadata }
+        private struct Metadata: Decodable { let title: String? }
+
+        let duration: Double?
+        let fileSize: Double?
+        let channels: String?
+        let format: String?
+        let title: String?
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            duration = try? container.decodeIfPresent(Double.self, forKey: .duration)
+            fileSize = try? container.decodeIfPresent(Double.self, forKey: .fileSize)
+            // "stereo" / "mono", or a channel count.
+            channels = (try? container.decodeIfPresent(String.self, forKey: .channels))
+                ?? (try? container.decodeIfPresent(Double.self, forKey: .channels)).flatMap { $0.map { $0 >= 2 ? "stereo" : "mono" } }
+            format = try? container.decodeIfPresent(String.self, forKey: .format)
+            title = (try? container.decodeIfPresent(Metadata.self, forKey: .metadata))?.title
         }
-        self.init(
+    }
+
+    let transcode: Transcode?
+
+    var audio: TranscodedAudio? {
+        guard let sha = transcode?.transcodedSha256, !sha.isEmpty else { return nil }
+        let info = transcode?.transcodedInfo
+        return TranscodedAudio(
             sha256: sha,
-            duration: info["duration"]?.numberValue ?? 0,
-            fileSize: info["fileSize"]?.numberValue ?? 0,
-            channels: channels,
-            format: info["format"]?.stringValue,
-            metadataTitle: info.value(at: ["metadata", "title"])?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+            duration: info?.duration ?? 0,
+            fileSize: info?.fileSize ?? 0,
+            channels: info?.channels,
+            format: info?.format,
+            metadataTitle: info?.title.flatMap { $0.isEmpty ? nil : $0 }
         )
     }
 }

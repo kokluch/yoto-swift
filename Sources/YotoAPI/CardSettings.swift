@@ -20,114 +20,97 @@ extension Card {
 
     /// Restart from the first track every time (`resumeTimeout` 0).
     public var playsFromStart: Bool {
-        get {
-            base.value(at: ["content", "config", "resumeTimeout"]) == .number(0)
-                || base.value(at: ["content", "config", "resumeTime"]) == .number(0)
-        }
+        get { content.config?.resumeTimeout == 0 || content.config?.resumeTime == 0 }
         set {
-            setContentValue(.number(newValue ? 0 : Self.defaultResumeTimeout), at: ["config", "resumeTimeout"])
-            setContentValue(nil, at: ["config", "resumeTime"])
+            content.updateConfig {
+                $0.resumeTimeout = newValue ? 0 : Self.defaultResumeTimeout
+                $0.resumeTime = nil
+            }
         }
     }
 
     /// Random track order on each play (Yoto players only, not the app).
     public var isShuffled: Bool {
-        get { !(base.value(at: ["content", "config", "shuffle"])?.arrayValue ?? []).isEmpty }
+        get { !(content.config?.shuffle ?? []).isEmpty }
         set {
-            if newValue {
-                setContentValue(shuffleRange, at: ["config", "shuffle"])
-            } else {
-                setContentValue(nil, at: ["config", "shuffle"])
-            }
+            let range = shuffleRange
+            content.updateConfig { $0.shuffle = newValue ? [range] : nil }
         }
     }
 
     /// No number shown over the icon on the player.
     public var hidesTrackNumbers: Bool {
-        get { base.value(at: ["content", "editSettings", "autoOverlayLabels"]) == .string("disabled") }
+        get { content.editSettings?.autoOverlayLabels == "disabled" }
         set {
-            setContentValue(newValue ? .string("disabled") : nil, at: ["editSettings", "autoOverlayLabels"])
+            content.updateEditSettings { $0.autoOverlayLabels = newValue ? "disabled" : nil }
             renumberChapters()
         }
     }
 
     public var endOfTrack: EndOfTrackBehavior {
-        get {
-            base.value(at: ["content", "config", "autoadvance"])?.stringValue
-                .flatMap(EndOfTrackBehavior.init(rawValue:)) ?? .next
-        }
-        set {
-            setContentValue(newValue == .next ? nil : .string(newValue.rawValue), at: ["config", "autoadvance"])
-        }
+        get { content.config?.autoadvance.flatMap(EndOfTrackBehavior.init(rawValue:)) ?? .next }
+        set { content.updateConfig { $0.autoadvance = newValue == .next ? nil : newValue.rawValue } }
+    }
+
+    /// Plays only with an internet connection (`content.config.onlineOnly`), e.g. for streams.
+    public var isOnlineOnly: Bool {
+        get { content.config?.onlineOnly == true }
+        set { content.updateConfig { $0.onlineOnly = newValue } }
     }
 
     // MARK: Details
 
     public var category: CardCategory {
-        get { metadataString("category").flatMap(CardCategory.init(rawValue:)) ?? .none }
-        set { setMetadataValue(newValue == .none ? nil : .string(newValue.rawValue), forKey: "category") }
+        get { metadata.category.flatMap(CardCategory.init(rawValue:)) ?? .none }
+        set { metadata.category = newValue == .none ? nil : newValue.rawValue }
     }
 
     public var minAge: Int? {
-        get { base.value(at: ["metadata", "minAge"])?.numberValue.map(Int.init) }
-        set { setMetadataValue(newValue.map { .number(Double($0)) }, forKey: "minAge") }
+        get { metadata.minAge.map(Int.init) }
+        set { metadata.minAge = newValue.map(Double.init) }
     }
 
     public var maxAge: Int? {
-        get { base.value(at: ["metadata", "maxAge"])?.numberValue.map(Int.init) }
-        set { setMetadataValue(newValue.map { .number(Double($0)) }, forKey: "maxAge") }
+        get { metadata.maxAge.map(Int.init) }
+        set { metadata.maxAge = newValue.map(Double.init) }
     }
 
     /// BCP 47 codes, e.g. `["fr"]`.
     public var languages: [String] {
-        get { base.value(at: ["metadata", "languages"])?.arrayValue?.compactMap(\.stringValue) ?? [] }
-        set { setMetadataValue(newValue.isEmpty ? nil : .array(newValue.map(JSONValue.string)), forKey: "languages") }
+        get { metadata.languages ?? [] }
+        set { metadata.languages = newValue.isEmpty ? nil : newValue }
     }
 
     public var author: String {
-        get { metadataString("author") ?? "" }
-        set { setMetadataValue(newValue.isEmpty ? nil : .string(newValue), forKey: "author") }
+        get { metadata.author ?? "" }
+        set { metadata.author = newValue.isEmpty ? nil : newValue }
     }
 
     /// Narrator (`metadata.readBy`).
     public var readBy: String {
-        get { metadataString("readBy") ?? "" }
-        set { setMetadataValue(newValue.isEmpty ? nil : .string(newValue), forKey: "readBy") }
+        get { metadata.readBy ?? "" }
+        set { metadata.readBy = newValue.isEmpty ? nil : newValue }
     }
 
     /// Genres (`metadata.genres`, a list of free-form names).
     public var genres: [String] {
-        get { base.value(at: ["metadata", "genres"])?.arrayValue?.compactMap(\.stringValue) ?? [] }
+        get { metadata.genres ?? [] }
         set {
             let cleaned = newValue.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            setMetadataValue(cleaned.isEmpty ? nil : .array(cleaned.map(JSONValue.string)), forKey: "genres")
+            metadata.genres = cleaned.isEmpty ? nil : cleaned
         }
     }
 
     public var copyright: String {
-        get { metadataString("copyright") ?? "" }
-        set { setMetadataValue(newValue.isEmpty ? nil : .string(newValue), forKey: "copyright") }
-    }
-
-    /// Plays only with an internet connection (`content.config.onlineOnly`), e.g. for streams.
-    public var isOnlineOnly: Bool {
-        get { base.value(at: ["content", "config", "onlineOnly"]) == .bool(true) }
-        set { setContentValue(.bool(newValue), at: ["config", "onlineOnly"]) }
+        get { metadata.copyright ?? "" }
+        set { metadata.copyright = newValue.isEmpty ? nil : newValue }
     }
 
     // MARK: Helpers
 
     /// Shuffle every chapter, keeping them all.
-    var shuffleRange: JSONValue {
+    var shuffleRange: ShuffleRange {
         let count = Double(chapters.count)
-        return .array([.object([
-            "start": .number(0),
-            "end": .number(max(0, count - 1)),
-            "limit": .number(count),
-        ])])
-    }
-
-    private func metadataString(_ key: String) -> String? {
-        base.value(at: ["metadata", key])?.stringValue
+        return ShuffleRange(start: 0, end: max(0, count - 1), limit: count)
     }
 }

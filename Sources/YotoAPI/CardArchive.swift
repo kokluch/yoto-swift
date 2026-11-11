@@ -17,15 +17,17 @@ public struct CardArchive: Sendable {
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(JSONValue.object(card.json)).write(to: file, options: .atomic)
+        try encoder.encode(card).write(to: file, options: .atomic)
         return file
     }
 
     /// Reads a saved version (or an exported `playlist.json`).
     public static func card(at file: URL) throws -> Card {
-        let json = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
-        guard let object = json.objectValue else { throw YotoAPIError.invalidResponse }
-        return Card(json: object)
+        do {
+            return try JSONDecoder().decode(Card.self, from: Data(contentsOf: file))
+        } catch is DecodingError {
+            throw YotoAPIError.invalidResponse
+        }
     }
 
     /// Date a version was saved, from its file name.

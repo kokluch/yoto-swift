@@ -26,12 +26,12 @@ public struct YotoClient: Sendable {
 
     /// Full card, with icon and audio URLs attached from the playable variant when `includeMedia`.
     public func card(id cardId: String, includeMedia: Bool = true) async throws -> Card {
-        guard includeMedia else { return Card(json: try await cardJSON(cardId, playable: false)) }
-        async let editable = cardJSON(cardId, playable: false)
-        async let playable = cardJSON(cardId, playable: true)
-        var card = Card(json: try await editable)
+        guard includeMedia else { return try await fetchCard(cardId, playable: false) }
+        async let editable = fetchCard(cardId, playable: false)
+        async let playable = fetchCard(cardId, playable: true)
+        var card = try await editable
         if let media = try? await playable {
-            card.attachMedia(from: Card(json: media))
+            card.attachMedia(from: media)
         }
         return card
     }
@@ -40,9 +40,7 @@ public struct YotoClient: Sendable {
 
     /// Every card in the family library (bought, shared, free, MYO…).
     public func familyLibrary() async throws -> [FamilyCard] {
-        let data = try await send(path: "card/family/library")
-        let cards = try JSONDecoder().decode(JSONValue.self, from: data).objectValue?["cards"]?.arrayValue ?? []
-        return cards.compactMap { $0.objectValue.flatMap(FamilyCard.init(json:)) }
+        try await get("card/family/library", as: FamilyLibraryResponse.self).cards?.compactMap(\.value) ?? []
     }
 
     public func groups() async throws -> [LibraryGroup] {
@@ -70,17 +68,14 @@ public struct YotoClient: Sendable {
 
     /// Overwrites an existing card with the edited version.
     public func update(_ card: Card) async throws {
-        _ = try await send(path: "content", method: "POST", body: .json(card.updatePayload))
+        _ = try await send(path: "content", method: "POST", body: .json(CardUpdate(card: card)))
     }
 
     /// Creates a new card from `card` (its card ID, if any, is ignored) and returns the new ID.
     public func create(_ card: Card) async throws -> String {
-        var payload = card.updatePayload
-        payload["cardId"] = nil
-        let data = try await send(path: "content", method: "POST", body: .json(payload))
-        let response = (try? JSONDecoder().decode(JSONValue.self, from: data))?.objectValue
-        guard let cardId = response?.value(at: ["card", "cardId"])?.stringValue ?? response?["cardId"]?.stringValue
-        else { throw YotoAPIError.missingCardID }
+        let data = try await send(path: "content", method: "POST", body: .json(CardUpdate(card: card, includesCardId: false)))
+        let response = try? JSONDecoder().decode(CreatedCardResponse.self, from: data)
+        guard let cardId = response?.card?.cardId ?? response?.cardId else { throw YotoAPIError.missingCardID }
         return cardId
     }
 
@@ -109,14 +104,14 @@ public struct YotoClient: Sendable {
             query: [URLQueryItem(name: "autoconvert", value: "true"), URLQueryItem(name: "coverType", value: "default")],
             body: .raw(image, contentType: contentType)
         )
-        let response = try JSONDecoder().decode(JSONValue.self, from: data).objectValue
-        guard let url = response?.value(at: ["coverImage", "mediaUrl"])?.stringValue.flatMap(URL.init(string:)) else {
+        let response = try? JSONDecoder().decode(CoverUploadResponse.self, from: data)
+        guard let url = response?.coverImage?.mediaUrl.flatMap(URL.init(string:)) else {
             throw YotoAPIError.invalidResponse
         }
         return url
     }
 
-    private func cardJSON(_ cardId: String, playable: Bool) async throws -> [String: JSONValue] {
+    private func fetchCard(_ cardId: String, playable: Bool) async throws -> Card {
         let query = playable
             ? [URLQueryItem(name: "playable", value: "true"), URLQueryItem(name: "signingType", value: "s3")]
             : []
@@ -176,11 +171,11 @@ public struct YotoClient: Sendable {
             path: "media/transcode/audio/uploadUrl",
             query: [URLQueryItem(name: "sha256", value: data.sha256Hex), URLQueryItem(name: "filename", value: fileName)]
         )
-        let upload = try JSONDecoder().decode(JSONValue.self, from: uploadResponse).objectValue?["upload"]?.objectValue
-        guard let uploadID = upload?["uploadId"]?.stringValue else { throw YotoAPIError.invalidResponse }
+        let upload = (try? JSONDecoder().decode(UploadURLResponse.self, from: uploadResponse))?.upload
+        guard let uploadID = upload?.uploadId else { throw YotoAPIError.invalidResponse }
 
         // A null upload URL means Yoto already has this exact file.
-        if let uploadURL = upload?["uploadUrl"]?.stringValue.flatMap(URL.init(string:)) {
+        if let uploadURL = upload?.uploadUrl.flatMap(URL.init(string:)) {
             var request = URLRequest(url: uploadURL)
             request.httpMethod = "PUT"
             request.httpBody = data
@@ -200,8 +195,7 @@ public struct YotoClient: Sendable {
             )
             switch response.statusCode {
             case 200..<300:
-                let json = (try? JSONDecoder().decode(JSONValue.self, from: body))?.objectValue ?? [:]
-                if let audio = TranscodedAudio(transcodedResponse: json) { return audio }
+                if let audio = (try? JSONDecoder().decode(TranscodeResponse.self, from: body))?.audio { return audio }
             case 404, 409, 425:
                 break  // Not ready yet.
             default:
@@ -214,22 +208,21 @@ public struct YotoClient: Sendable {
 
     // MARK: - Transport
 
-    func getJSON(_ path: String) async throws -> [String: JSONValue] {
-        let data = try await send(path: path)
-        return try JSONDecoder().decode(JSONValue.self, from: data).objectValue ?? [:]
+    func get<Response: Decodable>(_ path: String, as type: Response.Type) async throws -> Response {
+        try JSONDecoder().decode(Response.self, from: try await send(path: path))
     }
 
-    func putJSON(_ path: String, body: [String: JSONValue]) async throws {
+    func put(_ path: String, body: some Encodable & Sendable) async throws {
         _ = try await send(path: path, method: "PUT", body: .json(body))
     }
 
     private enum RequestBody {
-        case json([String: JSONValue])
+        case json(any Encodable & Sendable)
         case raw(Data, contentType: String)
 
         func encoded() throws -> (data: Data, contentType: String) {
             switch self {
-            case .json(let object): (try JSONEncoder().encode(JSONValue.object(object)), "application/json")
+            case .json(let value): (try JSONEncoder().encode(value), "application/json")
             case .raw(let data, let contentType): (data, contentType)
             }
         }
@@ -282,4 +275,32 @@ public struct YotoClient: Sendable {
             return (data, response)
         }
     }
+}
+
+// MARK: - Responses
+
+private struct FamilyLibraryResponse: Decodable {
+    let cards: [Lossy<FamilyCard>]?
+}
+
+/// `POST /content` answers `{ "card": { "cardId" } }` (or the card ID at the top).
+private struct CreatedCardResponse: Decodable {
+    struct Created: Decodable { let cardId: String? }
+    let card: Created?
+    let cardId: String?
+}
+
+private struct CoverUploadResponse: Decodable {
+    struct CoverImage: Decodable { let mediaUrl: String? }
+    let coverImage: CoverImage?
+}
+
+private struct UploadURLResponse: Decodable {
+    struct Upload: Decodable {
+        let uploadId: String?
+        /// Null when Yoto already has this exact file.
+        let uploadUrl: String?
+    }
+
+    let upload: Upload?
 }

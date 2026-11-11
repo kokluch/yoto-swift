@@ -46,11 +46,11 @@ enum CardFixtures {
     """#
 
     static func card() throws -> Card {
-        Card(json: try JSONDecoder().decode(CardEnvelope.self, from: Data(editableJSON.utf8)).card)
+        try JSONDecoder().decode(CardEnvelope.self, from: Data(editableJSON.utf8)).card
     }
 
     static func rawCard() throws -> [String: JSONValue] {
-        try JSONDecoder().decode(CardEnvelope.self, from: Data(editableJSON.utf8)).card
+        try JSONDecoder().decode([String: [String: JSONValue]].self, from: Data(editableJSON.utf8))["card"] ?? [:]
     }
 }
 
