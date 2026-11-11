@@ -95,12 +95,12 @@ extension Card {
         set { setMetadataValue(newValue.isEmpty ? nil : .string(newValue), forKey: "readBy") }
     }
 
-    /// Genres (`metadata.genre`, a list of free-form names).
+    /// Genres (`metadata.genres`, a list of free-form names).
     public var genres: [String] {
-        get { base.value(at: ["metadata", "genre"])?.arrayValue?.compactMap(\.stringValue) ?? [] }
+        get { base.value(at: ["metadata", "genres"])?.arrayValue?.compactMap(\.stringValue) ?? [] }
         set {
             let cleaned = newValue.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            setMetadataValue(cleaned.isEmpty ? nil : .array(cleaned.map(JSONValue.string)), forKey: "genre")
+            setMetadataValue(cleaned.isEmpty ? nil : .array(cleaned.map(JSONValue.string)), forKey: "genres")
         }
     }
 

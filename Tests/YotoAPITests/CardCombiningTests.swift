@@ -50,3 +50,25 @@ struct CardCombiningTests {
         #expect(target.chapters.map(\.title) == ["a", "x", "y"])
     }
 }
+
+struct TrackEventTests {
+    @Test func setsWhatHappensAfterAChapterOnItsLastTrack() throws {
+        var card = Card.newPlaylist(title: "Test")
+        card.appendTracks(["a", "b", "c"].map { (audio: TranscodedAudio(sha256: $0, duration: 60, fileSize: 1), title: $0) })
+        let combined = card.combineChapters([card.chapters[0].id, card.chapters[1].id])
+        let merged = try #require(combined)
+
+        card.setEndCommand(.stop, forChapters: [merged])
+
+        #expect(card.endCommand(of: merged) == .stop)
+        #expect(card.chapters[0].tracks[1].fields.value(at: ["events", "onEnd"]) == .object(["cmd": .string("stop")]))
+        #expect(card.chapters[0].tracks[0].fields["events"] == nil)
+        #expect(card.endCommand(of: card.chapters[1].id) == nil)
+
+        card.chapters[0].tracks[1].fields.setValue(.object(["cmd": .string("goto")]), at: ["events", "onLhb"])
+        card.setEndCommand(nil, forChapters: [merged])
+        #expect(card.endCommand(of: merged) == nil)
+        // Other events stay.
+        #expect(card.chapters[0].tracks[1].fields.value(at: ["events", "onLhb", "cmd"]) == .string("goto"))
+    }
+}
