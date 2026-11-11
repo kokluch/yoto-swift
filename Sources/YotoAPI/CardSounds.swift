@@ -83,7 +83,7 @@ extension Chapter {
         refreshTrackKeysAndTotals()
     }
 
-    private mutating func refreshTrackKeysAndTotals() {
+    mutating func refreshTrackKeysAndTotals() {
         for index in tracks.indices {
             tracks[index].fields["key"] = .string(String(format: "%02d", index + 1))
         }
