@@ -11,5 +11,7 @@ First version, extracted from the Bobine app.
 - `YotoRealtime`: MQTT player control and live state.
 - Card editing: combine chapters into one multi-track chapter, separate them again, copy
   chapters from another playlist without uploading.
+- Card details: genres (`metadata.genres`), copyright, online-only playback.
+- Track end commands (`events.onEnd`: stop, repeat).
 - `yoto` CLI: login, playlists, show, create, add, rename, delete, backup, players, status, play,
   pause, resume, stop, volume.
