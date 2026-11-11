@@ -64,7 +64,7 @@ struct Commands {
         if !card.summary.isEmpty { print(card.summary) }
         print("")
         let rows = card.chapters.enumerated().map { index, chapter in
-            [String(index + 1), Format.duration(chapter.duration), chapter.iconReference == nil ? "-" : "icon", chapter.title]
+            [String(index + 1), Format.duration(chapter.duration), chapter.hasIcon ? "icon" : "-", chapter.title]
         }
         print(Format.table([["#", "LENGTH", "ICON", "TITLE"]] + rows))
     }

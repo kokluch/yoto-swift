@@ -137,7 +137,7 @@ public struct CardHealth: Sendable, Equatable {
     }
 
     public init(card: Card) {
-        missingIcons = card.chapters.filter { ($0.iconReference ?? "").isEmpty }.count
+        missingIcons = card.chapters.filter { !$0.hasIcon }.count
         messyTitles = card.chapters.filter { TitleCleaner.needsCleanup($0.title) }.count
         hasCover = card.coverURL != nil
         fingerprints = card.chapterFingerprints

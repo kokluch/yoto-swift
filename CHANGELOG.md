@@ -14,6 +14,8 @@ First version, extracted from the Bobine app.
 - Card details: genres (`metadata.genres`), copyright, online-only playback.
 - Track end commands (`events.onEnd`: stop, repeat).
 - Public initializers for `FamilyCard` and `Player`, to rebuild them from a local cache.
+- `Chapter.hasIcon`: false for no icon or Yoto's "MYO Default Icon" (`DisplayIcon.myoDefaultMediaID`, put on
+  tracks uploaded without one); `CardHealth.missingIcons` counts those chapters.
 - `Chapter.IconSnapshot` and `Card.restoreIcon(_:ofChapter:)` put a chapter's icons back exactly.
 - `Card`, `Chapter` and `Track` are typed `Codable` models that keep every field they don't model
   (and known fields with unexpected values) and write them back unchanged; `JSONValue`,

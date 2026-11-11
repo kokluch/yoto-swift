@@ -170,3 +170,21 @@ struct IconSnapshotTests {
         #expect(card.chapters[0].iconReference == "yoto:#wolf")
     }
 }
+
+struct MissingIconTests {
+    @Test func yotosDefaultIconCountsAsMissing() throws {
+        let json = #"""
+        {"cardId": "c1", "title": "T", "content": {"chapters": [
+          {"title": "Own", "display": {"icon16x16": "yoto:#wolf"}, "tracks": [{"title": "Own", "display": {"icon16x16": "yoto:#wolf"}}]},
+          {"title": "Default", "display": {"icon16x16": "yoto:#aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q"},
+           "tracks": [{"title": "Default", "display": {"icon16x16": "yoto:#aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q"}}]},
+          {"title": "Track only default", "display": {"icon16x16": "yoto:#fox"},
+           "tracks": [{"title": "Track", "display": {"icon16x16": "yoto:#aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q"}}]},
+          {"title": "None", "tracks": [{"title": "None"}]}
+        ]}}
+        """#
+        let card = try JSONDecoder().decode(Card.self, from: Data(json.utf8))
+        #expect(card.chapters.map(\.hasIcon) == [true, false, false, false])
+        #expect(CardHealth(card: card).missingIcons == 3)
+    }
+}
