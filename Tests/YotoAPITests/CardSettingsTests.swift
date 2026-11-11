@@ -92,13 +92,13 @@ struct CardDetailsTests {
         card.isOnlineOnly = true
 
         #expect(card.genres == ["Conte", "Musique"])
-        #expect(card.json.value(at: ["metadata", "genre"]) == .array([.string("Conte"), .string("Musique")]))
+        #expect(card.json.value(at: ["metadata", "genres"]) == .array([.string("Conte"), .string("Musique")]))
         #expect(card.copyright == "© Les Éditions")
         #expect(card.json.value(at: ["content", "config", "onlineOnly"]) == .bool(true))
 
         card.genres = []
         card.copyright = ""
-        #expect(card.json.value(at: ["metadata", "genre"]) == nil)
+        #expect(card.json.value(at: ["metadata", "genres"]) == nil)
         #expect(card.json.value(at: ["metadata", "copyright"]) == nil)
     }
 }
