@@ -278,3 +278,41 @@ extension Chapter {
         )
     }
 }
+
+extension Chapter {
+    /// A chapter's icon and its tracks', to put back exactly as they were (e.g. after trying
+    /// a suggested icon).
+    public struct IconSnapshot: Sendable, Hashable {
+        struct Item: Sendable, Hashable {
+            let display: Display?
+            let url: URL?
+        }
+
+        let chapter: Item
+        let tracks: [Item]
+    }
+
+    public var iconSnapshot: IconSnapshot {
+        IconSnapshot(
+            chapter: .init(display: display, url: iconURL),
+            tracks: tracks.map { .init(display: $0.display, url: $0.iconURL) }
+        )
+    }
+
+    mutating func restore(_ snapshot: IconSnapshot) {
+        display = snapshot.chapter.display
+        iconURL = snapshot.chapter.url
+        for (index, item) in snapshot.tracks.enumerated() where tracks.indices.contains(index) {
+            tracks[index].display = item.display
+            tracks[index].iconURL = item.url
+        }
+    }
+}
+
+extension Card {
+    /// Puts a chapter's icons back as they were in `snapshot`.
+    public mutating func restoreIcon(_ snapshot: Chapter.IconSnapshot, ofChapter id: Chapter.ID) {
+        guard let index = chapters.firstIndex(where: { $0.id == id }) else { return }
+        chapters[index].restore(snapshot)
+    }
+}

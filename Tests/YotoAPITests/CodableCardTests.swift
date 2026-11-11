@@ -154,3 +154,19 @@ struct CodableCardTests {
         #expect(Set(encodedJSON(CardUpdate(card: card, includesCardId: false)).keys) == ["title", "content", "metadata"])
     }
 }
+
+struct IconSnapshotTests {
+    @Test func restoringAnIconLeavesNoChange() throws {
+        let original = try JSONDecoder().decode(Card.self, from: Data(CodableCardTests.cardWithUnknownFields.utf8))
+        var card = original
+        let id = card.chapters[0].id
+        let snapshot = card.chapters[0].iconSnapshot
+
+        card.setIcon(DisplayIcon(mediaId: "fox", url: URL(string: "https://icons.example.com/fox.png")), forChapters: [id])
+        #expect(card != original)
+        card.restoreIcon(snapshot, ofChapter: id)
+
+        #expect(card == original)
+        #expect(card.chapters[0].iconReference == "yoto:#wolf")
+    }
+}
