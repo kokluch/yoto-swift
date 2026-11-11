@@ -38,12 +38,16 @@ public struct LibraryGroup: Decodable, Sendable, Identifiable, Hashable {
         cardIds = (try container.decodeIfPresent([Item].self, forKey: .items) ?? []).map(\.contentId)
     }
 
-    var body: [String: JSONValue] {
-        [
-            "name": .string(name),
-            "imageId": .string(imageId ?? Self.defaultImageID),
-            "items": .array(cardIds.map { .object(["contentId": .string($0)]) }),
-        ]
+    /// Body for creating or updating the group.
+    var body: Body {
+        Body(name: name, imageId: imageId ?? Self.defaultImageID, items: cardIds.map(Body.Item.init(contentId:)))
+    }
+
+    struct Body: Encodable {
+        struct Item: Encodable { let contentId: String }
+        let name: String
+        let imageId: String
+        let items: [Item]
     }
 }
 
@@ -72,13 +76,45 @@ public struct FamilyCard: Sendable, Identifiable, Hashable {
         self.source = source
     }
 
-    init?(json: [String: JSONValue]) {
-        guard let cardId = json["cardId"]?.stringValue else { return nil }
-        self.cardId = cardId
-        title = json.value(at: ["card", "title"])?.stringValue ?? ""
-        coverURL = (json.value(at: ["card", "metadata", "cover", "imageL"])
-            ?? json.value(at: ["card", "content", "cover", "imageL"]))?.stringValue.flatMap(URL.init(string:))
-        source = json["reason"]?.stringValue.flatMap(Source.init(rawValue:)) ?? .other
+}
+
+extension FamilyCard: Decodable {
+    private enum CodingKeys: String, CodingKey { case cardId, reason, card }
+
+    /// The card inside a library entry; only what is shown is read (display data, tolerant).
+    private struct Summary: Decodable {
+        private enum CodingKeys: String, CodingKey { case title, metadata, content }
+        private struct Holder: Decodable { let cover: Cover? }
+        private struct Cover: Decodable { let imageL: String? }
+
+        let title: String?
+        let coverURL: URL?
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            title = try? container.decodeIfPresent(String.self, forKey: .title)
+            let cover = (try? container.decodeIfPresent(Holder.self, forKey: .metadata))?.cover?.imageL
+                ?? (try? container.decodeIfPresent(Holder.self, forKey: .content))?.cover?.imageL
+            coverURL = cover.flatMap(URL.init(string:))
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cardId = try container.decode(String.self, forKey: .cardId)
+        let card = try? container.decodeIfPresent(Summary.self, forKey: .card)
+        title = card?.title ?? ""
+        coverURL = card?.coverURL
+        source = (try? container.decodeIfPresent(String.self, forKey: .reason)).flatMap { $0.flatMap(Source.init(rawValue:)) } ?? .other
+    }
+}
+
+/// Decodes list entries one by one: an entry that doesn't fit is skipped, not the whole list.
+struct Lossy<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: any Decoder) throws {
+        value = try? Value(from: decoder)
     }
 }
 

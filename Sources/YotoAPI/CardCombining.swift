@@ -24,16 +24,14 @@ extension Card {
         guard let index = chapters.firstIndex(where: { $0.id == id }), chapters[index].tracks.count > 1 else { return [] }
         let original = chapters[index]
         let parts = original.tracks.map { track -> Chapter in
-            var fields = original.fields
-            fields["title"] = .string(track.title.isEmpty ? original.title : track.title)
-            fields["duration"] = .number(track.duration)
-            fields["fileSize"] = .number(track.fileSize)
-            if let icon = track.iconReference { fields.setValue(.string(icon), at: ["display", "icon16x16"]) }
-            fields["tracks"] = .array([.object(track.json)])
-            var chapter = Chapter(json: fields)
+            // The chapter's other fields (display, label…) are kept on each part.
+            var chapter = original.copy()
+            chapter.title = track.title.isEmpty ? original.title : track.title
+            if let icon = track.iconReference { chapter.display.setIcon(icon) }
             chapter.iconURL = track.iconURL ?? original.iconURL
-            chapter.tracks[0].iconURL = track.iconURL
-            chapter.tracks[0].streamURL = track.streamURL
+            var part = track
+            part.id = UUID()
+            chapter.tracks = [part]
             chapter.refreshTrackKeysAndTotals()
             return chapter
         }
@@ -46,15 +44,7 @@ extension Card {
     /// (`yoto:#<sha256>`), so nothing is uploaded again.
     @discardableResult
     public mutating func appendCopies(of others: [Chapter]) -> [Chapter.ID] {
-        let copies = others.map { other -> Chapter in
-            var copy = Chapter(json: other.json)
-            copy.iconURL = other.iconURL
-            for (index, track) in other.tracks.enumerated() where copy.tracks.indices.contains(index) {
-                copy.tracks[index].iconURL = track.iconURL
-                copy.tracks[index].streamURL = track.streamURL
-            }
-            return copy
-        }
+        let copies = others.map { $0.copy() }
         chapters += copies
         renumberChapters()
         return copies.map(\.id)

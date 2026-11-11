@@ -1,37 +1,39 @@
 import Foundation
 
-/// A full MYO card (GET /content/{cardId}), editable without losing fields this library does not model.
+/// A full MYO card (GET /content/{cardId}), as typed Swift values that lose nothing.
 ///
-/// Edits go through typed accessors that write back into the original JSON, so a
-/// publish sends everything the server gave us plus the user's changes.
-public struct Card: Sendable, Identifiable {
-    /// Top-level fields the API accepts when creating or updating content.
-    static let writableKeys: Set<String> = ["cardId", "title", "content", "metadata"]
+/// Yoto replaces the whole card on update and sends fields it doesn't document, so every
+/// level keeps the fields this library doesn't model and writes them back unchanged
+/// (see FieldCoding.swift). Equality compares what would be sent to Yoto: local values
+/// (list identities, preview URLs) are left out.
+public struct Card: Sendable, Hashable, Identifiable {
+    /// `nil` until the card exists on Yoto.
+    var storedCardId: String?
+    public var title: String = ""
+    public var chapters: [Chapter] = []
+    /// Everything in `content` but the chapters (kept in `chapters`).
+    var content = CardContent()
+    var metadata = CardMetadata()
+    var unknown = UnknownFields()
 
-    /// Everything the server sent; chapters are kept separately in `chapters`.
-    var base: [String: JSONValue]
-    public var chapters: [Chapter]
-
-    public init(json: [String: JSONValue]) {
-        base = json
-        chapters = (json.value(at: ["content", "chapters"])?.arrayValue ?? [])
-            .compactMap { $0.objectValue.map(Chapter.init(json:)) }
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case title, content, metadata
+        case storedCardId = "cardId"
     }
 
     /// An empty, not yet created playlist.
     public static func newPlaylist(title: String) -> Card {
-        Card(json: [
-            "title": .string(title),
-            "content": .object([
-                "chapters": .array([]),
-                "playbackType": .string("linear"),
-                "config": .object(["onlineOnly": .bool(false)]),
-            ]),
-            "metadata": .object([
-                "media": .object(["duration": .number(0), "fileSize": .number(0)]),
-            ]),
-        ])
+        Card(
+            title: title,
+            content: CardContent(playbackType: "linear", config: CardConfig(onlineOnly: false)),
+            metadata: CardMetadata(media: CardMedia())
+        )
     }
+
+    public var id: String { cardId }
+
+    /// Empty until the card exists on Yoto.
+    public var cardId: String { storedCardId ?? "" }
 
     /// True until the card has been created on Yoto.
     public var isNew: Bool { cardId.isEmpty }
@@ -39,8 +41,27 @@ public struct Card: Sendable, Identifiable {
     /// The same content as a playlist that does not exist on Yoto yet (for imports).
     public func asNewPlaylist() -> Card {
         var copy = self
-        copy.base["cardId"] = nil
+        copy.storedCardId = nil
         return copy
+    }
+
+    /// `metadata.description`; removed when emptied.
+    public var summary: String {
+        get { metadata.description ?? "" }
+        set { metadata.description = newValue.isEmpty ? nil : newValue }
+    }
+
+    public var coverURL: URL? {
+        get { metadata.cover?.imageL.flatMap(URL.init(string:)) }
+        set {
+            var cover = metadata.cover ?? CardCover()
+            cover.imageL = newValue?.absoluteString
+            metadata.cover = cover
+        }
+    }
+
+    public var totalDuration: TimeInterval {
+        chapters.reduce(0) { $0 + $1.duration }
     }
 
     /// Reuses icon and audio preview URLs of `other` for identical icons and audio,
@@ -74,23 +95,101 @@ public struct Card: Sendable, Identifiable {
         }
     }
 
+    /// Copies display and stream URLs from the `playable=true` variant of the same card.
+    public mutating func attachMedia(from playable: Card) {
+        for (chapterIndex, playableChapter) in playable.chapters.enumerated()
+        where chapters.indices.contains(chapterIndex) {
+            chapters[chapterIndex].iconURL = playableChapter.iconReference.flatMap(Self.webURL)
+            for (trackIndex, playableTrack) in playableChapter.tracks.enumerated()
+            where chapters[chapterIndex].tracks.indices.contains(trackIndex) {
+                chapters[chapterIndex].tracks[trackIndex].iconURL = playableTrack.iconReference.flatMap(Self.webURL)
+                chapters[chapterIndex].tracks[trackIndex].streamURL = playableTrack.trackURL.flatMap(Self.webURL)
+            }
+        }
+    }
+
+    private static func webURL(_ string: String) -> URL? {
+        guard string.hasPrefix("https://") || string.hasPrefix("http://") else { return nil }
+        return URL(string: string)
+    }
+}
+
+extension Card: Codable {
+    public init(from decoder: any Decoder) throws {
+        var fields = try FieldReader(decoder, keyedBy: CodingKeys.self)
+        storedCardId = fields.string(.storedCardId)
+        title = fields.string(.title) ?? ""
+        content = try fields.require(CardContent.self, .content) ?? CardContent()
+        metadata = try fields.require(CardMetadata.self, .metadata) ?? CardMetadata()
+        unknown = fields.unknown
+        chapters = content.chapters
+        content.chapters = []
+    }
+
+    /// The whole card, as stored or exported (server-managed fields included).
+    public func encode(to encoder: any Encoder) throws {
+        var fields = FieldWriter(encoder, keyedBy: CodingKeys.self)
+        try fields.write(storedCardId, .storedCardId)
+        try fields.write(title, .title)
+        try fields.write(contentToSend, .content)
+        try fields.write(metadataToSend, .metadata)
+        try fields.finish(with: unknown)
+    }
+
+    var contentToSend: CardContent {
+        var content = content
+        content.chapters = chapters
+        return content
+    }
+
+    /// With the media totals recomputed from the tracks.
+    var metadataToSend: CardMetadata {
+        var metadata = metadata
+        if metadata.media != nil {
+            let tracks = chapters.flatMap(\.tracks)
+            metadata.media?.duration = tracks.reduce(0) { $0 + $1.duration }
+            metadata.media?.fileSize = tracks.reduce(0) { $0 + $1.fileSize }
+        }
+        return metadata
+    }
+}
+
+/// Body for `POST /content`: only what the API accepts; server-managed fields (owner, dates,
+/// share links) are left out, and so is the card ID when creating a card.
+struct CardUpdate: Encodable {
+    let card: Card
+    var includesCardId = true
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: Card.CodingKeys.self)
+        if includesCardId { try container.encodeIfPresent(card.storedCardId, forKey: .storedCardId) }
+        try container.encode(card.title, forKey: .title)
+        try container.encode(card.contentToSend, forKey: .content)
+        try container.encode(card.metadataToSend, forKey: .metadata)
+    }
+}
+
+struct CardEnvelope: Decodable {
+    let card: Card
+}
+
+// MARK: - Editing
+
+extension Card {
     /// Appends a track played from a URL (radio, live stream, podcast episode). Returns its chapter ID.
     @discardableResult
     public mutating func appendStream(title: String, url: URL, format: String) -> Chapter.ID {
-        let chapter = Chapter(json: [
-            "title": .string(title),
-            "display": .object([:]),
-            "tracks": .array([.object([
-                "key": .string("01"),
-                "title": .string(title),
-                "trackUrl": .string(url.absoluteString),
-                "type": .string("stream"),
-                "format": .string(format),
-                "duration": .number(0),
-                "fileSize": .number(0),
-                "display": .object([:]),
-            ])]),
-        ])
+        let track = Track(
+            key: "01",
+            title: title,
+            trackURL: url.absoluteString,
+            type: "stream",
+            format: format,
+            recordedDuration: 0,
+            recordedFileSize: 0,
+            display: Display()
+        )
+        let chapter = Chapter(title: title, display: Display(), tracks: [track])
         chapters.append(chapter)
         renumberChapters()
         return chapter.id
@@ -114,49 +213,6 @@ public struct Card: Sendable, Identifiable {
         renumberChapters()
         return added.map(\.id)
     }
-
-    public var id: String { cardId }
-
-    public var cardId: String { base["cardId"]?.stringValue ?? "" }
-
-    public var title: String {
-        get { base["title"]?.stringValue ?? "" }
-        set { base["title"] = .string(newValue) }
-    }
-
-    /// `metadata.description`; removed when emptied.
-    public var summary: String {
-        get { base.value(at: ["metadata", "description"])?.stringValue ?? "" }
-        set { base.setValue(newValue.isEmpty ? nil : .string(newValue), at: ["metadata", "description"]) }
-    }
-
-    public var coverURL: URL? {
-        get { base.value(at: ["metadata", "cover", "imageL"])?.stringValue.flatMap(URL.init(string:)) }
-        set { base.setValue(newValue.map { .string($0.absoluteString) }, at: ["metadata", "cover", "imageL"]) }
-    }
-
-    public var totalDuration: TimeInterval {
-        chapters.reduce(0) { $0 + $1.duration }
-    }
-
-    /// The card as JSON, with edited chapters and recomputed media totals.
-    public var json: [String: JSONValue] {
-        var result = base
-        result.setValue(.array(chapters.map { .object($0.json) }), at: ["content", "chapters"])
-        if result.value(at: ["metadata", "media"]) != nil {
-            let tracks = chapters.flatMap(\.tracks)
-            result.setValue(.number(tracks.reduce(0) { $0 + $1.duration }), at: ["metadata", "media", "duration"])
-            result.setValue(.number(tracks.reduce(0) { $0 + $1.fileSize }), at: ["metadata", "media", "fileSize"])
-        }
-        return result
-    }
-
-    /// Body for `POST /content`: server-managed fields (owner, dates, share links) are left out.
-    public var updatePayload: [String: JSONValue] {
-        json.filter { Self.writableKeys.contains($0.key) }
-    }
-
-    // MARK: - Editing
 
     public mutating func moveChapters(fromOffsets source: IndexSet, toOffset destination: Int) {
         let moving = source.map { chapters[$0] }
@@ -276,160 +332,13 @@ public struct Card: Sendable, Identifiable {
             chapters[index].renumber(position: index, showsNumber: showsNumbers)
         }
         if isShuffled {
-            base.setValue(shuffleRange, at: ["content", "config", "shuffle"])
+            let range = shuffleRange
+            content.updateConfig { $0.shuffle = [range] }
         }
-    }
-
-    mutating func setContentValue(_ value: JSONValue?, at path: [String]) {
-        base.setValue(value, at: ["content"] + path)
-    }
-
-    mutating func setMetadataValue(_ value: JSONValue?, forKey key: String) {
-        base.setValue(value, at: ["metadata", key])
-    }
-
-    /// Copies display and stream URLs from the `playable=true` variant of the same card.
-    public mutating func attachMedia(from playable: Card) {
-        for (chapterIndex, playableChapter) in playable.chapters.enumerated()
-        where chapters.indices.contains(chapterIndex) {
-            chapters[chapterIndex].iconURL = playableChapter.iconReference.flatMap(Self.webURL)
-            for (trackIndex, playableTrack) in playableChapter.tracks.enumerated()
-            where chapters[chapterIndex].tracks.indices.contains(trackIndex) {
-                chapters[chapterIndex].tracks[trackIndex].iconURL = playableTrack.iconReference.flatMap(Self.webURL)
-                chapters[chapterIndex].tracks[trackIndex].streamURL = playableTrack.trackURL.flatMap(Self.webURL)
-            }
-        }
-    }
-
-    private static func webURL(_ string: String) -> URL? {
-        guard string.hasPrefix("https://") || string.hasPrefix("http://") else { return nil }
-        return URL(string: string)
     }
 }
 
-public struct Chapter: Sendable, Identifiable {
-    /// Local identity for UI lists; not part of the card.
-    public let id = UUID()
-    var fields: [String: JSONValue]
-    public var tracks: [Track]
-    /// Display URL of the 16×16 icon (from the playable variant); local only.
-    public var iconURL: URL?
-
-    init(json: [String: JSONValue]) {
-        tracks = (json["tracks"]?.arrayValue ?? []).compactMap { $0.objectValue.map(Track.init(json:)) }
-        fields = json
-        fields["tracks"] = nil
-    }
-
-    /// A single-track chapter for freshly uploaded audio. Keys and labels are set by renumbering.
-    init(uploaded audio: TranscodedAudio, title: String) {
-        var track: [String: JSONValue] = [
-            "key": .string("01"),
-            "title": .string(title),
-            "trackUrl": .string(audio.trackURL),
-            "type": .string("audio"),
-            "format": .string(audio.format ?? ""),
-            "duration": .number(audio.duration),
-            "fileSize": .number(audio.fileSize),
-            "display": .object([:]),
-        ]
-        if let channels = audio.channels { track["channels"] = .string(channels) }
-        self.init(json: [
-            "title": .string(title),
-            "duration": .number(audio.duration),
-            "fileSize": .number(audio.fileSize),
-            "display": .object([:]),
-            "tracks": .array([.object(track)]),
-        ])
-    }
-
-    var json: [String: JSONValue] {
-        var result = fields
-        result["tracks"] = .array(tracks.map { .object($0.json) })
-        return result
-    }
-
-    public var title: String {
-        get { fields["title"]?.stringValue ?? "" }
-        set { fields["title"] = .string(newValue) }
-    }
-
-    /// `display.icon16x16`: `yoto:#<mediaId>`, or a URL in the playable variant.
-    public var iconReference: String? { fields.value(at: ["display", "icon16x16"])?.stringValue }
-
-    public var duration: TimeInterval {
-        fields["duration"]?.numberValue ?? tracks.reduce(0) { $0 + $1.duration }
-    }
-
-    public var displayIconURL: URL? { iconURL ?? tracks.first?.iconURL }
-
-    /// Signed audio URL of the main (longest) track, or the stream URL itself for stream tracks.
-    public var previewURL: URL? {
-        guard let track = tracks.max(by: { $0.duration < $1.duration }) ?? tracks.first else { return nil }
-        if track.isStream { return track.trackURL.flatMap(URL.init(string:)) }
-        return track.streamURL
-    }
-
-    public var isStream: Bool { tracks.contains(where: \.isStream) }
-
-    mutating func setIcon(_ icon: DisplayIcon) {
-        fields.setValue(.string(icon.reference), at: ["display", "icon16x16"])
-        iconURL = icon.url
-        for index in tracks.indices {
-            tracks[index].fields.setValue(.string(icon.reference), at: ["display", "icon16x16"])
-            tracks[index].iconURL = icon.url
-        }
-    }
-
-    mutating func renumber(position: Int, showsNumber: Bool = true) {
-        fields["key"] = .string(String(format: "%02d", position))
-        let label = showsNumber ? String(position + 1) : ""
-        if Self.isAutomaticLabel(fields["overlayLabel"]) {
-            fields["overlayLabel"] = .string(label)
-        }
-        for index in tracks.indices where Self.isAutomaticLabel(tracks[index].fields["overlayLabel"]) {
-            tracks[index].fields["overlayLabel"] = .string(label)
-        }
-    }
-
-    /// Missing, empty or numeric labels are managed by the library; anything else is the user's.
-    private static func isAutomaticLabel(_ value: JSONValue?) -> Bool {
-        guard let value else { return true }
-        guard let label = value.stringValue else { return false }
-        return label.allSatisfy(\.isNumber)
-    }
-}
-
-public struct Track: Sendable, Identifiable {
-    public let id = UUID()
-    var fields: [String: JSONValue]
-    public var iconURL: URL?
-    /// Signed, short-lived audio URL (from the playable variant); local only.
-    public var streamURL: URL?
-
-    init(json: [String: JSONValue]) {
-        fields = json
-    }
-
-    var json: [String: JSONValue] { fields }
-
-    public var title: String {
-        get { fields["title"]?.stringValue ?? "" }
-        set { fields["title"] = .string(newValue) }
-    }
-
-    public var duration: TimeInterval { fields["duration"]?.numberValue ?? 0 }
-
-    public var fileSize: Double { fields["fileSize"]?.numberValue ?? 0 }
-
-    public var iconReference: String? { fields.value(at: ["display", "icon16x16"])?.stringValue }
-
-    /// `trackUrl`: `yoto:#<sha256>`, a stream URL, or a signed URL in the playable variant.
-    public var trackURL: String? { fields["trackUrl"]?.stringValue }
-
-    public var isStream: Bool { fields["type"]?.stringValue == "stream" }
-}
-
-struct CardEnvelope: Decodable {
-    let card: [String: JSONValue]
+extension Card {
+    /// An empty card, e.g. a placeholder until the real one is loaded.
+    public static let empty = Card()
 }

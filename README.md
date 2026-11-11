@@ -12,7 +12,7 @@ real time.
 
 | Product | What it does |
 | --- | --- |
-| `YotoAPI` | OAuth 2 (Authorization Code + PKCE, single-use refresh tokens handled for you), MYO playlists with a **lossless card model** (fields the library doesn't know survive edits), audio upload and transcoding, covers, icons (public and your own, 16×16 PNG/GIF), family library and groups, players and their settings. |
+| `YotoAPI` | OAuth 2 (Authorization Code + PKCE, single-use refresh tokens handled for you), MYO playlists as a **typed, lossless `Codable` card model** (fields the library doesn't know survive edits), audio upload and transcoding, covers, icons (public and your own, 16×16 PNG/GIF), family library and groups, players and their settings. |
 | `YotoRealtime` | Player control and live state over Yoto's MQTT broker (WebSocket): play a card, pause, resume, stop, volume, night light, sleep timer; battery, what's playing. |
 | `yoto` | A CLI over the same features (macOS). |
 

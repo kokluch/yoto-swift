@@ -52,27 +52,12 @@ extension Card {
 extension Chapter {
     static let transitionMaxDuration: TimeInterval = 6
 
-    static func track(uploaded audio: TranscodedAudio, title: String) -> Track {
-        var fields: [String: JSONValue] = [
-            "key": .string("01"),
-            "title": .string(title),
-            "trackUrl": .string(audio.trackURL),
-            "type": .string("audio"),
-            "format": .string(audio.format ?? ""),
-            "duration": .number(audio.duration),
-            "fileSize": .number(audio.fileSize),
-            "display": .object([:]),
-        ]
-        if let channels = audio.channels { fields["channels"] = .string(channels) }
-        return Track(json: fields)
-    }
-
     /// Adds a track before the others, with the chapter's icon and label, and updates the totals.
     mutating func prepend(_ track: Track) {
         var track = track
-        if let icon = iconReference { track.fields.setValue(.string(icon), at: ["display", "icon16x16"]) }
+        if let icon = iconReference { track.display.setIcon(icon) }
         track.iconURL = iconURL ?? tracks.first?.iconURL
-        if let label = tracks.first?.fields["overlayLabel"] { track.fields["overlayLabel"] = label }
+        if let label = tracks.first?.overlayLabel { track.overlayLabel = label }
         tracks.insert(track, at: 0)
         refreshTrackKeysAndTotals()
     }
@@ -85,9 +70,9 @@ extension Chapter {
 
     mutating func refreshTrackKeysAndTotals() {
         for index in tracks.indices {
-            tracks[index].fields["key"] = .string(String(format: "%02d", index + 1))
+            tracks[index].key = String(format: "%02d", index + 1)
         }
-        fields["duration"] = .number(tracks.reduce(0) { $0 + $1.duration })
-        fields["fileSize"] = .number(tracks.reduce(0) { $0 + $1.fileSize })
+        recordedDuration = tracks.reduce(0) { $0 + $1.duration }
+        recordedFileSize = tracks.reduce(0) { $0 + $1.fileSize }
     }
 }

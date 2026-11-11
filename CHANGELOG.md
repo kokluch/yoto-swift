@@ -14,5 +14,9 @@ First version, extracted from the Bobine app.
 - Card details: genres (`metadata.genres`), copyright, online-only playback.
 - Track end commands (`events.onEnd`: stop, repeat).
 - Public initializers for `FamilyCard` and `Player`, to rebuild them from a local cache.
+- `Card`, `Chapter` and `Track` are typed `Codable` models that keep every field they don't model
+  (and known fields with unexpected values) and write them back unchanged; `JSONValue`,
+  `Card(json:)` and `card.json` are gone (use `JSONDecoder`/`JSONEncoder`, compare with `==`,
+  which ignores local values). `Card.empty`. `Player` and `FamilyCard` are `Decodable`.
 - `yoto` CLI: login, playlists, show, create, add, rename, delete, backup, players, status, play,
   pause, resume, stop, volume.
