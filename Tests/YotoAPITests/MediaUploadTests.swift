@@ -32,9 +32,9 @@ struct MediaUploadTests {
         #expect(sent.value(forHTTPHeaderField: "Content-Type") == "image/png")
     }
 
-    @Test func uploadsIconAsMultipartForm() async throws {
+    @Test func uploadsIconAsRawImage() async throws {
         let transport = StubTransport([
-            "/media/displayIcons/user/me/upload?autoConvert=true": [
+            "/media/displayIcons/user/me/upload?autoConvert=true&filename=wolf": [
                 (200, #"{"displayIcon":{"mediaId":"icon1","url":"https://media.example.com/icons/icon1","new":true}}"#),
                 (200, #"{"displayIcon":{"_id":"x","mediaId":"icon1","url":{}}}"#),
             ],
@@ -47,15 +47,31 @@ struct MediaUploadTests {
         #expect(!icon.isPublic)
 
         let sent = try #require(await transport.requests.first)
-        let contentType = try #require(sent.value(forHTTPHeaderField: "Content-Type"))
-        #expect(contentType.hasPrefix("multipart/form-data; boundary="))
-        let body = String(decoding: try #require(sent.httpBody), as: UTF8.self)
-        #expect(body.contains(#"name="file"; filename="wolf.png""#))
-        #expect(body.contains("PNG"))
+        #expect(sent.value(forHTTPHeaderField: "Content-Type") == "image/png")
+        #expect(sent.httpBody == Data("PNG".utf8))
 
         let again = try await yoto.uploadIcon(Data("PNG".utf8), fileName: "wolf.png", contentType: "image/png")
         #expect(again.mediaId == "icon1")
         #expect(again.url == nil)
+    }
+
+    @Test func fallsBackToAMultipartFormWhenYotoRefusesTheRawImage() async throws {
+        let transport = StubTransport([
+            "/media/displayIcons/user/me/upload?autoConvert=true&filename=wolf": [
+                (400, #"{"message":"No file"}"#),
+                (200, #"{"displayIcon":{"mediaId":"icon1","url":"https://media.example.com/icons/icon1","new":true}}"#),
+            ],
+        ])
+
+        let icon = try await client(transport).uploadIcon(Data("PNG".utf8), fileName: "wolf.png", contentType: "image/png")
+
+        #expect(icon.mediaId == "icon1")
+        let requests = await transport.requests
+        #expect(requests.count == 2)
+        let contentType = try #require(requests.last?.value(forHTTPHeaderField: "Content-Type"))
+        #expect(contentType.hasPrefix("multipart/form-data; boundary="))
+        let body = String(decoding: try #require(requests.last?.httpBody), as: UTF8.self)
+        #expect(body.contains(#"name="file"; filename="wolf.png""#))
     }
 
     @Test func coverAndIconSetEditTheCard() throws {
