@@ -1,0 +1,30 @@
+name: Bug report
+description: Something doesn't work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code or command
+      description: The smallest code or `yoto` command that shows it.
+      render: swift
+  - type: textarea
+    id: response
+    attributes:
+      label: Yoto's response or the error
+      description: Remove tokens, client IDs, card and device IDs first.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: yoto-swift 0.1.0, Xcode 26.1, macOS 26.1
+    validations:
+      required: true
