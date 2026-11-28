@@ -25,3 +25,20 @@ jobs:
           for scheme in YotoAPI YotoRealtime; do
             xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS' build
           done
+
+  changelog:
+    # A pull request that changes the library or the CLI says so in CHANGELOG.md, unless it is
+    # labeled "skip changelog" (internal changes). Cheap: runs on Linux, private or not.
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'skip changelog')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: CHANGELOG.md has an entry
+        run: |
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          if echo "$changed" | grep -q '^Sources/' && ! echo "$changed" | grep -qx 'CHANGELOG.md'; then
+            echo "::error file=CHANGELOG.md::Add an entry under ## [Unreleased], or label the pull request \"skip changelog\"."
+            exit 1
+          fi

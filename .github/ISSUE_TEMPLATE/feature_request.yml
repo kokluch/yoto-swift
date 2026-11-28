@@ -1,0 +1,16 @@
+name: Feature request
+description: Something the library or the CLI could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The use case, rather than the API you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: Yoto API involved
+      description: Endpoints or fields, if you know them (Yoto's apps, yoto.dev documentation…).

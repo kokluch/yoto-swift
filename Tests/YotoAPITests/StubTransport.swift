@@ -33,7 +33,7 @@ actor StubTransport: HTTPTransport {
 enum Fixtures {
     static let configuration = YotoConfiguration(
         clientID: "test-client",
-        redirectURI: URL(string: "bobine://oauth/callback")!,
+        redirectURI: URL(string: "myapp://oauth/callback")!,
         authBaseURL: URL(string: "https://login.example.com")!,
         apiBaseURL: URL(string: "https://api.example.com")!
     )

@@ -4,7 +4,7 @@ import Testing
 
 /// The typed card model must write back everything it read: Yoto replaces the whole card.
 struct CodableCardTests {
-    /// Fields Bobine doesn't model, at every level (some are real undocumented Yoto fields).
+    /// Fields the library doesn't model, at every level (some are real undocumented Yoto fields).
     static let cardWithUnknownFields = #"""
     {
       "cardId": "c1",

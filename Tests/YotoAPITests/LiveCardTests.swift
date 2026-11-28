@@ -13,7 +13,7 @@ struct LiveCardTests {
     private func liveClient() -> YotoClient {
         let configuration = YotoConfiguration(
             clientID: "live-check",
-            redirectURI: URL(string: "bobine://oauth/callback")!
+            redirectURI: URL(string: "myapp://oauth/callback")!
         )
         let session = TokenSet(
             accessToken: ProcessInfo.processInfo.environment["YOTO_ACCESS_TOKEN"] ?? "",
@@ -88,7 +88,7 @@ struct LiveCardTests {
 
         let audio = try await client.uploadAudio(
             Self.sineWave(seconds: 2),
-            fileName: "bobine-live-check.wav",
+            fileName: "yoto-swift-live-check.wav",
             contentType: "audio/wav"
         )
         print("Transcoded: sha \(audio.sha256.prefix(8))…, \(audio.duration) s, \(audio.format ?? "?")")

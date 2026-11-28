@@ -29,7 +29,7 @@ struct OAuthClientTests {
         #expect(items["response_type"] == "code")
         #expect(items["code_challenge_method"] == "S256")
         #expect(items["code_challenge"] == request.pkce.challenge)
-        #expect(items["redirect_uri"] == "bobine://oauth/callback")
+        #expect(items["redirect_uri"] == "myapp://oauth/callback")
         #expect(items["state"] == request.state)
         #expect(items["scope"]?.split(separator: " ").contains("offline_access") == true)
     }
@@ -41,7 +41,7 @@ struct OAuthClientTests {
         ])
         let client = OAuthClient(configuration: Fixtures.configuration, transport: transport)
         let request = client.makeAuthorizationRequest()
-        let callback = URL(string: "bobine://oauth/callback?code=CODE123&state=\(request.state)")!
+        let callback = URL(string: "myapp://oauth/callback?code=CODE123&state=\(request.state)")!
         let now = Date(timeIntervalSince1970: 1_000)
 
         let tokens = try await client.completeAuthorization(request, callbackURL: callback, now: now)
@@ -58,13 +58,13 @@ struct OAuthClientTests {
         #expect(fields["grant_type"] == "authorization_code")
         #expect(fields["code"] == "CODE123")
         #expect(fields["code_verifier"] == request.pkce.verifier)
-        #expect(fields["redirect_uri"] == "bobine://oauth/callback")
+        #expect(fields["redirect_uri"] == "myapp://oauth/callback")
     }
 
     @Test func rejectsStateMismatch() async {
         let client = OAuthClient(configuration: Fixtures.configuration, transport: StubTransport([:]))
         let request = client.makeAuthorizationRequest()
-        let callback = URL(string: "bobine://oauth/callback?code=CODE123&state=forged")!
+        let callback = URL(string: "myapp://oauth/callback?code=CODE123&state=forged")!
 
         await #expect(throws: YotoAPIError.stateMismatch) {
             try await client.completeAuthorization(request, callbackURL: callback)
@@ -74,7 +74,7 @@ struct OAuthClientTests {
     @Test func surfacesAuthorizationErrors() async {
         let client = OAuthClient(configuration: Fixtures.configuration, transport: StubTransport([:]))
         let request = client.makeAuthorizationRequest()
-        let callback = URL(string: "bobine://oauth/callback?error=access_denied&error_description=nope")!
+        let callback = URL(string: "myapp://oauth/callback?error=access_denied&error_description=nope")!
 
         await #expect(throws: YotoAPIError.authorizationDenied(code: "access_denied", description: "nope")) {
             try await client.completeAuthorization(request, callbackURL: callback)
