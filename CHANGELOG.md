@@ -11,6 +11,8 @@ next version.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-28
+
 First public version.
 
 ### Added
@@ -43,4 +45,5 @@ First public version.
 - `yoto` CLI: login, logout, playlists, show, create, add, rename, delete, backup, players, status,
   play, pause, resume, stop, volume.
 
-[Unreleased]: https://github.com/kokluch/yoto-swift/commits/main
+[Unreleased]: https://github.com/kokluch/yoto-swift/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/kokluch/yoto-swift/releases/tag/0.1.0
